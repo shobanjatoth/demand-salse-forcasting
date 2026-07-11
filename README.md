@@ -19,7 +19,7 @@ efficiency and business decision-making.
 | File | Description |
 |---|---|
 | `final_project.ipynb` | Full analysis notebook: EDA, hypothesis tests, feature engineering, model training, evaluation |
-| `Process_Flow_Document.pdf` | Technical blueprint of the pipeline (ingestion → cleaning → feature engineering → training/validation → prediction), with a visual process-flow diagram |
+| `Retail_Demand_Forecasting_Process_Flow_Document.pdf` | Technical blueprint of the pipeline (ingestion → cleaning → feature engineering → training/validation → prediction), with a visual process-flow diagram |
 | `README.md` | This file |
 
 ## Data
