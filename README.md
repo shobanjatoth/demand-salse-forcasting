@@ -1,111 +1,131 @@
 # Retail Demand Forecasting — Walmart Store Sales
 
-**Project:** Retail Demand Forecasting
-**Dataset:** Walmart Store Sales (train.csv, test.csv, features.csv, stores.csv)
-**Role:** AI Engineer
-**Organization:** NeuzenAI IT Solutions Pvt Ltd
+**NeuzenAI IT Solutions Pvt Ltd — Technical Assignment (AI Engineer Role)**
 
-## Problem Statement
+A weekly sales demand forecasting pipeline for Walmart stores, built following the
+**CRISP-ML(Q)** methodology (Business & Data Understanding → Data Preparation →
+Modeling → Evaluation → Deployment/Monitoring).
 
-Walmart needs to predict weekly sales demand across stores and departments in the
-face of changing customer behavior, seasonality, holidays, promotions, weather and
-economic conditions. This project builds a machine-learning forecasting pipeline
-that uses historical sales together with external variables (temperature, fuel
-price, CPI, unemployment, markdowns) to improve inventory planning, operational
-efficiency and business decision-making.
+## Overview
+
+The goal is to forecast `Weekly_Sales` per store/department using historical
+Walmart sales data, store metadata, and external features (temperature, fuel
+price, CPI, unemployment, and promotional markdowns).
+
+## Data
+
+Source: Kaggle "Walmart Recruiting — Store Sales Forecasting" dataset.
+
+| Dataset | Description |
+|---|---|
+| `train.csv` | Historical weekly sales by Store/Dept |
+| `test.csv` | Held-out period to forecast |
+| `stores.csv` | Store metadata (Type, Size) |
+| `features.csv` | Temperature, Fuel_Price, MarkDown1-5, CPI, Unemployment, IsHoliday |
+
+Datasets are merged with `pandas.merge()` on `Store`, `Dept`, and `Date`.
+
+- Train shape: **(421,570, 16)**
+- Test shape: **(115,064, 15)**
+- No duplicate rows
+- Missing values in MarkDown1–5 (~64–74% missing)
+
+## Data Cleaning
+
+- **Weekly_Sales**: negative values (returns/refunds exceeding sales) are set to
+  `0` rather than dropped, to preserve a continuous weekly time index.
+- **MarkDown1–5**: missing values filled with `0` (assumes no promotion ran).
+
+## Exploratory Data Analysis
+
+- `Weekly_Sales` is strongly right-skewed (skewness 3.26, kurtosis 21.49);
+  `log1p` transform considered for stabilization.
+- Clear seasonal pattern — sales spike sharply in the holiday season and drop
+  in January.
+- Sales concentrated in a few stores (20, 4) and departments (92, 95, 38, 72).
+- External economic factors (temperature, fuel price, CPI, unemployment) show
+  very weak linear correlation with sales (|r| ≤ 0.05) — seasonality, holidays,
+  and store/department effects dominate instead.
+
+## Feature Engineering
+
+- Calendar features: year, week number, quarter
+- Lag features and rolling mean/std of sales (recent sales history)
+- Interaction features: promotions × holidays × weather × store size
+- Store-level average/variability of sales
+- One-hot encoding of `Type` and `IsHoliday`
+
+## Modeling
+
+**Split:** chronological (time-ordered) train/test split — no random shuffling,
+to avoid look-ahead bias.
+
+**Models compared:**
+1. Linear Regression (baseline)
+2. XGBoost
+3. LightGBM
+4. SARIMAX
+
+**Validation:** `TimeSeriesSplit` (forward-chaining CV).
+Mean CV RMSE (tuned XGBoost): **4,139.14**
+
+**Hyperparameter tuning** (XGBoost): `n_estimators=812`, `max_depth=10`,
+`learning_rate≈0.0102`, `subsample≈0.869`, `colsample_bytree≈0.696`,
+`min_child_weight=2`, `gamma≈4.52`, `reg_alpha≈0.844`, `reg_lambda≈2.52`.
+
+### Results
+
+| Model | MAE | RMSE | MAPE | R² |
+|---|---|---|---|---|
+| **Tuned XGBoost (selected features)** | **1,258.89** | **2,700.30** | **2,141.10** | **0.98** |
+| XGBoost | 1,370.18 | 2,816.52 | 12,042.64 | 0.98 |
+| LightGBM | 1,394.78 | 2,869.92 | 3,692.28 | 0.98 |
+| Linear Regression | 2,216.15 | 3,529.20 | 9,789.84 | 0.97 |
+| SARIMAX | 1,703,759.28 | 2,129,933.60 | 3.68 | -0.51 |
+
+**Selected model:** Tuned XGBoost with selected features — best accuracy/speed
+trade-off for batch and near-real-time retail forecasting.
+
+## Explainability
+
+- **Feature importance / SHAP:** `Sales_Lag_1` dominates, followed by
+  `Sales_Lag_2`, `Sales_Lag_4`, department/store averages, calendar features,
+  and markdowns.
+- **Local interpretability:** SHAP waterfall/force plots (or LIME) used to
+  explain individual forecasts (normal week, holiday week, discounted week).
+- **Business takeaway:** recent sales history is the strongest driver — stores
+  should monitor short-term demand trends and build inventory ahead of
+  holidays. Markdowns boost sales but are secondary to underlying demand.
+
+## Evaluation & Robustness
+
+- Residual analysis (residuals vs. observation, distribution, residuals vs.
+  fitted) shows residuals centered near zero with heavier variance at higher
+  predicted sales.
+- Robustness checked separately across holiday vs. non-holiday weeks, store
+  types, and markdown levels.
+- Fairness: performance compared across store types/sizes to catch systematic
+  error disparities.
+
+## Limitations & Future Work
+
+- XGBoost is less interpretable than linear/statistical baselines and needs
+  ongoing tuning.
+- Add external variables (extended promotions calendar, local weather/events).
+- Explore model ensembling (XGBoost + LightGBM).
+- Periodic retraining/monitoring to handle sales-pattern drift.
 
 ## Repository Contents
 
 | File | Description |
 |---|---|
-| `final_project.ipynb` | Full analysis notebook: EDA, hypothesis tests, feature engineering, model training, evaluation |
-| `Retail_Demand_Forecasting_Process_Flow_Document.pdf` | Technical blueprint of the pipeline (ingestion → cleaning → feature engineering → training/validation → prediction), with a visual process-flow diagram |
-| `README.md` | This file |
+| `NEUZENAI_Technical_Assignment.docx` | Full write-up with all charts/tables, regenerated as a Word document |
+| `README.md` | This file — project summary |
 
-## Data
+## Metrics Glossary
 
-Four raw files are combined into a single modeling table:
-
-- **train.csv** — Store, Dept, Date, Weekly_Sales, IsHoliday
-- **test.csv** — Store, Dept, Date, IsHoliday (target withheld)
-- **features.csv** — Temperature, Fuel_Price, MarkDown1–5, CPI, Unemployment, IsHoliday (Store × Week grain)
-- **stores.csv** — Type (A/B/C), Size (Store grain)
-
-`train`/`test` are each left-joined to `features` on `[Store, Date, IsHoliday]` and
-to `stores` on `Store`, producing:
-
-- Train: 421,570 rows × 16 columns
-- Test: 115,064 rows × 15 columns
-
-No duplicate rows were found. MarkDown1–5 are 64–74% missing (structural — most
-promotions simply weren't running), which is handled with missing-indicator flags
-plus zero-imputation rather than mean/median imputation.
-
-## Pipeline Overview
-
-1. **Data Ingestion** — load, type-cast, validate, and merge the four sources into one table.
-2. **Data Cleaning & Transformation** — missing-value handling (indicator + zero-fill for markdowns), outlier
-   quantification (IQR + Z-score, not blanket removal), categorical encoding (`get_dummies`), and
-   collinearity pruning (drop |corr| > 0.95 and zero-variance features).
-3. **Exploratory Data Analysis** — univariate/bivariate analysis, correlation heatmaps, seasonality and
-   holiday-impact visualizations, ANOVA (store type) and t-test (holiday vs non-holiday) hypothesis tests
-   (both significant at p < 0.05).
-4. **Feature Engineering** — calendar features, per Store-Dept sales lags (1/2/4 weeks) and rolling
-   mean/std, holiday-proximity, store/department sales aggregates, and a holiday × markdown interaction
-   term. Feature set trimmed using LightGBM feature importances.
-5. **Model Training & Validation** — chronological (time-respecting) 80/20 split; XGBoost, LightGBM, and a
-   2-layer LSTM are trained and compared.
-6. **Prediction & Post-Processing** — predictions clipped to be non-negative; scored with MAE, RMSE, MAPE,
-   R², and a holiday-weighted MAE (WMAE, matching the Kaggle competition metric) across train and test sets.
-
-See **`Process_Flow_Document.pdf`** for the full technical walkthrough of every stage, including the
-rationale behind each engineered feature and each modeling choice.
-
-## Models Compared
-
-| Model | Notes |
-|---|---|
-| XGBoost Regressor | `n_estimators=150`, `max_depth=7`, `learning_rate=0.1` |
-| LightGBM Regressor | `n_estimators=200`, `learning_rate=0.1`; also used to drive feature-importance-based selection |
-| LSTM (2-layer) | `LSTM(64) → Dropout(0.2) → LSTM(32) → Dropout(0.2) → Dense(1)`, MinMax-scaled 4-week input sequences per Store-Dept |
-
-Final model selection and the comparative performance table are produced by the notebook's
-`generate_experiment_matrix()` function, which reports MAE, WMAE, RMSE, MAPE and R² for every model on
-both the train and test partitions.
-
-## How to Reproduce
-
-```bash
-# 1. Install dependencies
-pip install numpy pandas matplotlib seaborn scipy scikit-learn missingno \
-            xgboost lightgbm tensorflow optuna
-
-# 2. Place train.csv, test.csv, features.csv, stores.csv in /content (or update paths)
-
-# 3. Run the notebook top to bottom
-jupyter nbconvert --to notebook --execute final_project.ipynb
-```
-
-The notebook is organized in the same order as the pipeline above (Data Ingestion → Cleaning → EDA →
-Feature Engineering → Encoding → Feature Selection → Train/Test Split → Model Building), so running it
-sequentially reproduces every result.
-
-## Key EDA Findings
-
-- Sales are strongly seasonal, with sharp holiday-season spikes (Nov–Dec) followed by a January slowdown.
-- Sales are highly concentrated: a handful of stores (notably Store 20, Store 4) and departments (notably
-  Dept 92, 95, 38, 72) account for a disproportionate share of revenue.
-- Continuous macro/environmental variables (temperature, fuel price, CPI, unemployment) show very weak
-  linear correlation with Weekly_Sales — internal factors (store, department, seasonality, holidays) matter
-  far more than external economic conditions.
-- Store Type and holiday status both have a statistically significant effect on weekly sales (ANOVA
-  F = 7764.43, p ≈ 0; t-test t = 8.29, p ≈ 0).
-
-## Status / Next Steps
-
-This README and the accompanying Process Flow Document cover the pipeline architecture (data ingestion
-through prediction/post-processing). Best-model selection with quantified trade-offs, deep-dive evaluation
-(residual analysis, robustness by holiday/store-type/markdown condition, time-series cross-validation), and
-model explainability (SHAP global/local, LIME, business translation, fairness across store types) are the
-next deliverables to be documented once the notebook's final model comparison output is finalized — happy
-to produce those as a follow-up.
+- **RMSE** — Root Mean Squared Error; penalizes large errors heavily.
+- **MAE** — Mean Absolute Error; average absolute prediction error.
+- **MAPE** — Mean Absolute Percentage Error; error as a % of actuals.
+- **R²** — Proportion of variance in sales explained by the model.
+- **WMAE** — Weighted MAE, giving extra weight to holiday-week errors.
